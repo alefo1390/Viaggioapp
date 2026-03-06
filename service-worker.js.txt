@@ -1,0 +1,7 @@
+self.addEventListener("install", event => {
+  console.log("App installata");
+});
+
+self.addEventListener("fetch", function(event) {
+  // PWA base, può servire per offline
+});

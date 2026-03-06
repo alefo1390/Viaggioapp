@@ -1,0 +1,107 @@
+// --- FIREBASE CONFIG ---
+const firebaseConfig = {
+  apiKey: "TUO_API_KEY",
+  authDomain: "TUO_PROJECT_ID.firebaseapp.com",
+  projectId: "TUO_PROJECT_ID",
+  storageBucket: "TUO_PROJECT_ID.appspot.com",
+  messagingSenderId: "TUO_SENDER_ID",
+  appId: "TUO_APP_ID"
+};
+
+const app = firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+// --- COLLEGHI ---
+const colleghi = ["Marco","Luca","Anna","Paolo","Giulia"];
+let ultimoDriver = null;
+let assentiOggi = [];
+
+// --- CALCOLO GUIDATORE ---
+function calcolaGuidatore() {
+  // chi è presente
+  let checkboxes = document.querySelectorAll("input[type=checkbox]:checked");
+  let presenti = Array.from(checkboxes).map(c => c.value);
+
+  assentiOggi = colleghi.filter(c => !presenti.includes(c));
+
+  // prendo ultimo guidatore dal DB
+  db.collection("carpool").doc("oggi").get().then(doc => {
+    ultimoDriver = doc.exists ? doc.data().driver : null;
+
+    let index = ultimoDriver ? colleghi.indexOf(ultimoDriver) : -1;
+    let driver = null;
+
+    for(let i=1;i<=colleghi.length;i++){
+      let prossimo = colleghi[(index+i)%colleghi.length];
+      if(presenti.includes(prossimo)){
+        driver = prossimo;
+        break;
+      }
+    }
+
+    if(driver){
+      // salvo sul DB
+      db.collection("carpool").doc("oggi").set({
+        driver: driver,
+        presenti: presenti,
+        timestamp: new Date()
+      });
+
+      document.getElementById("risultato").innerHTML = "🚗 Guidatore di oggi: " + driver;
+      renderCalendario();
+    } else {
+      document.getElementById("risultato").innerHTML = "Nessun guidatore disponibile";
+    }
+  });
+}
+
+// --- FUNZIONE "OGGI NON VENGO" ---
+function oggiNonVengo() {
+  let checkboxes = document.querySelectorAll("input[type=checkbox]:checked");
+  let presenti = Array.from(checkboxes).map(c => c.value);
+  presenti = presenti.filter(c => !assentiOggi.includes(c));
+
+  db.collection("carpool").doc("oggi").set({
+    driver: null,
+    presenti: presenti,
+    timestamp: new Date()
+  });
+
+  document.getElementById("risultato").innerHTML = "Hai tolto la tua presenza oggi";
+  renderCalendario();
+}
+
+// --- CALENDARIO AUTOMATICO ---
+function renderCalendario(){
+  let calendario = document.getElementById("calendario");
+  calendario.innerHTML = "";
+
+  // genera 14 giorni di esempio
+  let oggi = new Date();
+  for(let i=0;i<14;i++){
+    let giorno = new Date(oggi.getFullYear(), oggi.getMonth(), oggi.getDate() + i);
+    let giornoStr = giorno.toLocaleDateString('it-IT', {weekday:'short', day:'numeric', month:'numeric'});
+
+    // turno del collega speciale (1 settimana mattina, 1 pomeriggio)
+    let settimana = Math.floor((i + oggi.getDate()) / 7);
+    let turnoSpeciale = (settimana % 2 === 0) ? "Mattina" : "Pomeriggio";
+    let giornoSettimana = giorno.getDay(); // 0=domenica
+
+    if(giornoSettimana === 0 || giornoSettimana === 6) {
+      turnoSpeciale = "Riposo"; // sabato/domenica
+    }
+
+    calendario.innerHTML += `<b>${giornoStr}</b> - Collega speciale: ${turnoSpeciale} <br>`;
+  }
+}
+
+// --- UPDATE IN TEMPO REALE ---
+db.collection("carpool").doc("oggi")
+.onSnapshot((doc) => {
+  if(doc.exists){
+    let data = doc.data();
+    document.getElementById("risultato").innerHTML = "🚗 Guidatore di oggi: " + (data.driver || "—");
+  }
+});
+
+renderCalendario();
